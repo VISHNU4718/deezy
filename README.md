@@ -1,66 +1,105 @@
 # Deezy
 
-A personal assistant for research, planning and workspace tasks. The web app uses the OpenAI Responses API and a small allowlist of tools. It proposes changes, shows the exact arguments, and waits for approval before saving anything.
+Deezy is an AI job-hunt copilot. It tracks internship and job applications on a Kanban board, extracts requirements from a pasted job description, and scores how well your profile facts match — with evidence quotes that must appear verbatim in those facts. The original personal assistant remains available under **Assistant**.
 
 [Open the app](https://deezy-indol.vercel.app)
 
-## What works
+## What week 1 includes
 
-- Conversations with an OpenAI model when the server connection is enabled.
-- Optional live web research with source links supplied by OpenAI's web search tool.
-- Browser workspace: text files, to-do items, and preferences saved only when explicitly requested.
-- Read-only tools execute immediately. File writes, task changes and memory changes need approval. File saves include read-back in the execution trace.
-- Approval checks the workspace revision, rejects stale proposals, applies batches atomically, and treats repeated action IDs as already applied.
-- Actual execution traces, provider timing/token usage, and clear errors. No fake shopping catalog or canned research answers in the new interface.
-- Optional browser dictation (review before sending) and read-aloud.
-
-Conversations and workspace data persist in this browser's local storage. They do not sync across devices. Export workspace data in Settings before clearing browser data. Files are virtual text files; the assistant has no host filesystem or shell access. To-do items are not scheduled notifications. There is no wake word, autonomous desktop control, email sending or purchasing.
-
-Without a configured model, the app clearly says **Tools only**. Try `Add task Prepare a project walkthrough`, `Remember keep explanations concise`, `Create file notes.md: Project notes`, `Read file notes.md`, or `List files`. These commands execute real workspace operations after approval; they do not simulate intelligence.
-
-## OpenAI setup
-
-Add these environment variables privately to the hosting project's server settings, then redeploy:
-
-| Variable | Value |
-| --- | --- |
-| `OPENAI_API_KEY` | Your OpenAI API key, server only |
-| `DEEZY_AI_ENABLED` | `1` |
-| `DEEZY_MODEL` | `gpt-4.1-mini` (default) |
-| `DEEZY_WEB_SEARCH` | `1` to enable live research, otherwise `0` |
-
-Never use a `VITE_` prefix for credentials or commit a key. Recheck the connection in Settings after deployment. The status endpoint reports readiness, never the key. A configured connection is not proof that the account has credit or that a particular request will succeed.
-
-The public demo uses the owner's API account. Configure provider project spending controls and hosting access protection appropriate to your budget before enabling it. Requests are bounded to three model rounds, six function calls, 1,600 output tokens per round and a 48-second loop budget. Instance-local throttling allows 12 requests/minute/client; it is best effort and is not a global billing limit. Web search has separate provider costs. The host function allows 60 seconds.
-
-Messages, recent conversation and saved preferences are sent to OpenAI when connected. File contents enter the model context when read. Requests set `store: false`; this does not guarantee zero provider retention. Browser speech services have their own data handling.
-
-Implementation follows the [Responses function calling guide](https://developers.openai.com/api/docs/guides/function-calling) and [web search guide](https://developers.openai.com/api/docs/guides/tools-web-search).
+- Email and password accounts, with session cookies (JWT, HTTP-only).
+- Application tracker: statuses `saved`, `applied`, `interview`, `offer`, `rejected`, plus deadline, location, URL and job description. Cards can be dragged between columns.
+- Profile facts CRUD. New accounts are seeded from Beernelli Vishnu Vardhan's published resume. The seed does not invent experience. You can edit or delete any fact.
+- Fit scoring: an LLM extracts structured requirements when `LLM_API_KEY` (or `OPENAI_API_KEY`) is set. The client is OpenAI-compatible (`LLM_BASE_URL`, `LLM_MODEL`), so Groq, OpenRouter, Ollama and similar hosts work. Without a key — or if the model fails — a labelled heuristic extractor is used so the demo and tests still run. Deterministic code then scores coverage, token similarity and stated years of experience (the model never produces the score). A quote is kept only if it is a verbatim substring of a profile fact.
+- The conversation assistant from earlier work still runs at `/assistant`. Visitor workspace data for the assistant stays in this browser's local storage.
 
 ## Run locally
 
 Python 3.10+ and Node 18+:
 
 ```sh
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements-dev.txt
 cd deezy/interface/web
 npm ci
 npm run build
 cd ../../..
+# optional: copy .env.example to .env and set values
 python -m deezy.interface.web.api
 ```
 
-Open `http://127.0.0.1:8000`. The same server environment variables enable OpenAI locally. The new `/api/assistant/*` API is stateless: it validates the supplied workspace and returns changes to the same browser. Hosted Vercel deployments disable the old shared SQLite API endpoints. The health endpoint remains available.
+Open `http://127.0.0.1:8000`. For frontend development, run `npm run dev` in `deezy/interface/web` (Vite proxies `/api` to port 8000).
 
-## Verification and limits
+Without `DATABASE_URL`, the copilot uses a local SQLite file at `data/deezy_copilot.db`. Tables are created automatically on startup. For Postgres, set `DATABASE_URL` and run:
 
 ```sh
-pytest
-ruff check .
-ruff format --check .
-cd deezy/interface/web && npm run build
+alembic upgrade head
 ```
 
-`tests/test_assistant.py` checks approval/decline, atomic batches, stale/repeated approvals, file read-back, workspace isolation, tool/path restrictions, request bounds, rate limits, provider failures, Responses request shape and source annotations. Provider responses are faked in automated tests; these are regression tests, not a model accuracy benchmark. A real model smoke test requires a privately configured key and must be reported separately.
+## Configuration
 
-The original CLI and keyword planner are retained for compatibility; see [legacy documentation](LEGACY.md). They are not the model path used by the new web interface.
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Postgres (or SQLite) URL for copilot data. Optional locally. |
+| `DEEZY_AUTH_SECRET` | JWT signing secret. Required on Vercel. |
+| `LLM_API_KEY` or `OPENAI_API_KEY` | Enables LLM requirement extraction. |
+| `LLM_BASE_URL` | OpenAI-compatible base, default `https://api.openai.com/v1`. |
+| `LLM_MODEL` | Default `gpt-4.1-mini`. |
+| `DEEZY_COOKIE_SECURE` | Set `1` to mark auth cookies Secure outside Vercel. |
+| `DEEZY_CORS_ORIGINS` | Extra CORS origins for the Vite dev server or another UI host. |
+
+Assistant-specific variables (`OPENAI_API_KEY`, `DEEZY_AI_ENABLED`, `DEEZY_MODEL`, `DEEZY_WEB_SEARCH`) still apply to `/assistant`. See below.
+
+## API
+
+Interactive docs are at `/docs` when running locally.
+
+| Method | Path | |
+| --- | --- | --- |
+| POST | `/api/copilot/auth/register`, `/login`, `/logout` | Email + password. Sets or clears the `deezy_token` cookie. |
+| GET | `/api/copilot/auth/me` | Current user. |
+| GET / POST / PATCH / DELETE | `/api/copilot/profile/facts` | Profile facts. |
+| POST | `/api/copilot/profile/seed` | Load any missing built-in resume facts. |
+| GET / POST / PATCH / DELETE | `/api/copilot/applications` | Application CRUD. |
+| POST | `/api/copilot/applications/{id}/analyze` | Extract requirements and store a fit score. |
+| GET | `/api/health` | Process health. |
+| GET / POST | `/api/assistant/status`, `/respond`, `/approve` | Personal assistant. |
+
+On Vercel the older shared-SQLite task API is disabled. The copilot and assistant routes stay enabled.
+
+## Tests
+
+```sh
+pip install -r requirements-dev.txt
+ruff check .
+ruff format --check .
+pytest
+cd deezy/interface/web && npx tsc --noEmit && npm run build
+```
+
+Copilot tests cover scoring, verbatim quotes, auth, and user isolation. Assistant tests remain in `tests/test_assistant.py`. The web UI itself has no unit tests.
+
+## Layout
+
+```
+deezy/copilot/          Auth, models, scoring, JD extraction, API
+alembic/                Postgres/SQLite migrations
+api/index.py            Vercel function entry
+deezy/interface/web/    React + TypeScript + Tailwind UI
+deezy/interface/web/assistant.py   Assistant (localStorage workspace)
+```
+
+## Production deploy
+
+The existing Vercel project can serve this branch once these are set **in the Vercel project** (do not commit them):
+
+1. A Neon (or other) Postgres database, then `DATABASE_URL`.
+2. `DEEZY_AUTH_SECRET` — a long random string.
+3. Optional: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` for model-backed extraction.
+4. Run `alembic upgrade head` once against that database (or let the first start call `create_all` if you accept that shortcut).
+
+The public demo stays in heuristic mode until an LLM key is added. Do not enable a paid key on a fully public signup form without spending caps.
+
+## Assistant (optional)
+
+The `/assistant` workspace still uses the OpenAI Responses API when `DEEZY_AI_ENABLED=1` and `OPENAI_API_KEY` are set. Changes to files, tasks and memories need approval. See [LEGACY.md](LEGACY.md) for the older CLI and keyword planner, which are no longer the product path.
