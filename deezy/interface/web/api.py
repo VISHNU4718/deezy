@@ -219,7 +219,8 @@ async def hosted_workspace_only(request, call_next):
     # visitors of the hosted, per-browser workspace.
     path = request.url.path
     if os.environ.get("VERCEL") and path.startswith("/api/"):
-        if not path.startswith("/api/assistant/") and path != "/api/health":
+        allowed = path.startswith("/api/assistant/") or path.startswith("/api/copilot/") or path == "/api/health"
+        if not allowed:
             return JSONResponse({"detail": "Legacy API is disabled on the hosted workspace"}, status_code=404)
     return await call_next(request)
 
@@ -228,6 +229,14 @@ async def hosted_workspace_only(request, call_next):
 init_conversation_tables()
 init_app_tables()
 
+try:
+    from deezy.copilot.db import init_db as init_copilot_db
+
+    init_copilot_db()
+except Exception:
+    # Assistant routes must still start if the copilot database is not configured.
+    pass
+
 # The UI is served from the same origin. Cross-origin access is only needed for
 # the Vite dev server, or when DEEZY_CORS_ORIGINS lists extra origins.
 _cors_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
@@ -235,8 +244,9 @@ _cors_origins += [o.strip() for o in os.environ.get("DEEZY_CORS_ORIGINS", "").sp
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -882,9 +892,11 @@ async def get_history_endpoint():
 
 
 # --- Serve React Frontend (after `npm run build` in this directory) ---
+from deezy.copilot.router import router as copilot_router  # noqa: E402
 from deezy.interface.web.assistant import router as assistant_router  # noqa: E402
 
 app.include_router(assistant_router)
+app.include_router(copilot_router)
 
 static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
 if os.path.isdir(static_dir):
