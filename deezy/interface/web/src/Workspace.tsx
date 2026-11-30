@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUp, Plus, MessageSquare, CheckSquare, Bookmark, FileText, Settings, Clock, Download, Mic, Volume2, X, Check, ChevronRight, ExternalLink } from 'lucide-react';
+import { ArrowUp, Plus, MessageSquare, CheckSquare, Bookmark, FileText, Settings, Clock, Download, Mic, Volume2, X, Check, ChevronRight, ExternalLink, Columns } from 'lucide-react';
 
 type State = { revision: number; files: Record<string,string>; tasks: {id:string;title:string;done:boolean}[]; memories:string[]; applied:string[] };
 type Event = {tool:string;status:string;summary:string;result?:unknown};
@@ -47,7 +47,9 @@ export default function Workspace() {
   const [note,setNote]=useState(''),[task,setTask]=useState(''),[filename,setFilename]=useState(''),[filetext,setFiletext]=useState('');
   const [listening,setListening]=useState(false);const recognition=useRef<any>(null);const abort=useRef<AbortController|null>(null);
   const location=useLocation(),navigate=useNavigate(),end=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null);
-  const page=location.pathname.split('/')[1]||'assistant';
+  const ASSISTANT='/assistant';
+  const ap=(rest='')=>rest?`${ASSISTANT}/${rest}`:ASSISTANT;
+  const page=location.pathname===ASSISTANT||location.pathname.startsWith(ASSISTANT+'/')?(location.pathname.slice(ASSISTANT.length).split('/').filter(Boolean)[0]||'assistant'):(location.pathname.split('/')[1]||'assistant');
   const conversation=store.conversations.find(c=>c.id===store.active)||store.conversations[0];
   const state=store.workspace;
 
@@ -56,7 +58,7 @@ export default function Workspace() {
   useEffect(()=>{if(page==='assistant'||page==='chat')end.current?.scrollIntoView({behavior:'auto',block:'end'});},[conversation.messages.length,busy,page]);
   useEffect(()=>()=>{recognition.current?.stop();abort.current?.abort();},[]);
 
-  function newChat(){const c={id:id(),title:'New conversation',messages:[]};setStore(s=>({...s,active:c.id,conversations:[c,...s.conversations].slice(0,30)}));setDraft('');setError('');navigate('/');}
+  function newChat(){const c={id:id(),title:'New conversation',messages:[]};setStore(s=>({...s,active:c.id,conversations:[c,...s.conversations].slice(0,30)}));setDraft('');setError('');navigate(ap());}
   function updateWorkspace(next:State){setStore(s=>({...s,workspace:{...next,revision:s.workspace.revision+1}}));}
   function addMessage(cid:string,message:Message){setStore(s=>({...s,conversations:s.conversations.map(c=>c.id===cid?{...c,messages:[...c.messages,message].slice(-100)}:c)}));}
 
@@ -89,23 +91,23 @@ export default function Workspace() {
     r.onend=()=>setListening(false);r.onerror=()=>{setListening(false);setError('Voice input could not start. Check microphone permission or type instead.');};
     recognition.current=r;r.start();setListening(true);
   }
-  const nav=[{to:'/',label:'Assistant',Icon:MessageSquare},{to:'/tasks',label:'Tasks',Icon:CheckSquare},{to:'/memory',label:'Memory',Icon:Bookmark},{to:'/files',label:'Files',Icon:FileText},{to:'/history',label:'Activity',Icon:Clock},{to:'/settings',label:'Settings',Icon:Settings}];
+  const nav=[{to:'/',label:'Job board',Icon:Columns},{to:ap(),label:'Assistant',Icon:MessageSquare},{to:ap('tasks'),label:'Tasks',Icon:CheckSquare},{to:ap('memory'),label:'Memory',Icon:Bookmark},{to:ap('files'),label:'Files',Icon:FileText},{to:ap('history'),label:'Activity',Icon:Clock},{to:ap('settings'),label:'Settings',Icon:Settings}];
   const isChat=page==='assistant'||page==='chat';
   return <div className={"workspace-shell "+(!conversation.messages.length&&isChat?"is-empty":"")}>
     <a className="skip" href="#workspace-main">Skip to content</a>
     <aside className="sidebar"><a className="wordmark" href="/" aria-label="Deezy home">Deezy</a>
       <button className="new-chat" onClick={newChat}><Plus size={16}/>New chat</button>
-      <nav aria-label="Workspace">{nav.map(({to,label,Icon})=><NavLink key={to} to={to} end={to==='/'}><Icon size={17}/>{label}{label==='Tasks'&&state.tasks.filter(t=>!t.done).length>0&&<span className="nav-count">{state.tasks.filter(t=>!t.done).length}</span>}</NavLink>)}</nav>
-      <div className="recent"><p className="eyebrow">Your chats</p>{store.conversations.slice(0,7).map(c=><button key={c.id} className={c.id===store.active?'selected':''} onClick={()=>{setStore(s=>({...s,active:c.id}));navigate('/');}} title={c.title}>{c.title}</button>)}</div>
+      <nav aria-label="Workspace">{nav.map(({to,label,Icon})=><NavLink key={to} to={to} end={to===ap()||to==='/'}><Icon size={17}/>{label}{label==='Tasks'&&state.tasks.filter(t=>!t.done).length>0&&<span className="nav-count">{state.tasks.filter(t=>!t.done).length}</span>}</NavLink>)}</nav>
+      <div className="recent"><p className="eyebrow">Your chats</p>{store.conversations.slice(0,7).map(c=><button key={c.id} className={c.id===store.active?'selected':''} onClick={()=>{setStore(s=>({...s,active:c.id}));navigate(ap());}} title={c.title}>{c.title}</button>)}</div>
       <div className="sidebar-foot"><span className="local-dot"/>Browser workspace<span>Chats and files stay on this device</span></div>
     </aside>
-    <div className="main-shell"><header className="topbar"><div><span className="mobile-brand">deezy / </span>{isChat?'Deezy':nav.find(n=>n.to==='/'+page)?.label||'Workspace'}</div><NavLink to="/settings" className={'connection '+(status?.ai_ready?'ready':'')}><span/>{status?.ai_ready?'OpenAI connected':statusError?'Connection unavailable':status?'Tools only · connect OpenAI':'Checking connection'}</NavLink></header>
+    <div className="main-shell"><header className="topbar"><div><span className="mobile-brand">deezy / </span>{isChat?'Deezy':nav.find(n=>n.to==='/'+page)?.label||'Workspace'}</div><NavLink to={ap('settings')} className={'connection '+(status?.ai_ready?'ready':'')}><span/>{status?.ai_ready?'OpenAI connected':statusError?'Connection unavailable':status?'Tools only · connect OpenAI':'Checking connection'}</NavLink></header>
       <main id="workspace-main" tabIndex={-1} className={'main-content '+(isChat?'chat-content':'')}>
         {(error||storageError)&&<div className="notice error" role="alert">{error||storageError}<button aria-label="Dismiss error" onClick={()=>{setError('');setStorageError('');}}><X size={15}/></button></div>}
         {isChat?<>
           <div className="conversation">
             {!conversation.messages.length?<section className="welcome"><h1>What can I help with?</h1>
-              {!status?.ai_ready&&status&&<div className="connection-note">AI isn't connected. You can still create notes and tasks. <NavLink to="/settings">Connection details <ChevronRight size={13}/></NavLink></div>}
+              {!status?.ai_ready&&status&&<div className="connection-note">AI isn't connected. You can still create notes and tasks. <NavLink to={ap('settings')}>Connection details <ChevronRight size={13}/></NavLink></div>}
               <div className="starters">{[{tag:'RESEARCH',text:'Compare approaches to persistent memory for a personal assistant.',hint:status?.ai_ready&&status.web_search?'Find sources and compare tradeoffs':'Needs OpenAI and web search enabled',disabled:!status?.ai_ready||!status.web_search},{tag:'TASKS',text:'Add task Prepare a project walkthrough',hint:'Preview a change, then approve it'},{tag:'FILES',text:'Create file project-notes.md: # Project notes\n\n## What works\n\n## What to test next',hint:'Create a real workspace file'}].map(s=><button key={s.tag} disabled={s.disabled} onClick={()=>send(s.text)}><strong>{s.tag==='RESEARCH'?'Research a question':s.tag==='TASKS'?'Make a task':'Create a working note'}</strong></button>)}</div>
             </section>:conversation.messages.map(m=><article key={m.id} className={'message '+m.role}><div className="message-label">{m.role==='user'?'You':'Deezy'}{m.role==='assistant'&&m.result&&<span>{m.result.mode==='ai'?'OpenAI':'Direct tool command'}</span>}</div><Text text={m.text}/>
               {!!m.result?.sources.length&&<div className="sources"><span className="eyebrow">SOURCES</span>{m.result.sources.map(s=><a href={s.url} key={s.url} target="_blank" rel="noopener noreferrer">{s.title}<ExternalLink size={12}/></a>)}</div>}
