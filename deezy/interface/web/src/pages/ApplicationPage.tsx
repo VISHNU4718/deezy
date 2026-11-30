@@ -110,11 +110,12 @@ export function ApplicationPage() {
   return (
     <div className="page application-page">
       <header className="page-head">
-        <div>
-          <p className="eyebrow"><Link to="/">Board</Link> / {isNew ? 'New' : form.company || 'Application'}</p>
-          <h1>{isNew ? 'Add application' : form.role || 'Application'}</h1>
-        </div>
-        {!isNew && <button className="text-button" onClick={remove}>Delete</button>}
+        <h1>
+          <Link to="/">Applications</Link>
+          <span className="crumb">/</span>
+          {isNew ? 'Add' : form.company || 'Application'}
+        </h1>
+        {!isNew && <button type="button" className="text-button" onClick={remove}>Delete</button>}
       </header>
       {error && <div className="notice error" role="alert">{error}</div>}
       <div className="application-grid">
@@ -133,19 +134,19 @@ export function ApplicationPage() {
             <div>
               <label htmlFor="deadline">Deadline</label>
               <input id="deadline" type="date" value={form.deadline || ''} onChange={e => set('deadline', e.target.value)} />
-              {badge && <span className={`deadline-badge ${badge.tone}`}>{badge.label}</span>}
+              {badge && <span className={`deadline ${badge.tone}`}>{badge.label}</span>}
             </div>
           </div>
           <label htmlFor="location">Location</label>
           <input id="location" value={form.location || ''} onChange={e => set('location', e.target.value)} />
-          <label htmlFor="url">Job URL</label>
+          <label htmlFor="url">URL</label>
           <input id="url" type="url" placeholder="https://" value={form.url || ''} onChange={e => set('url', e.target.value)} />
           <label htmlFor="jd">Job description</label>
-          <textarea id="jd" rows={12} value={form.jd || ''} onChange={e => set('jd', e.target.value)} placeholder="Paste the job description here." />
+          <textarea id="jd" rows={14} value={form.jd || ''} onChange={e => set('jd', e.target.value)} />
           <div className="form-actions">
             <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
             <button type="button" className="secondary" disabled={analyzing || !(form.jd || '').trim()} onClick={analyze}>
-              {analyzing ? 'Scoring…' : 'Score fit'}
+              {analyzing ? 'Scoring…' : 'Score'}
             </button>
           </div>
         </form>
@@ -153,6 +154,31 @@ export function ApplicationPage() {
       </div>
     </div>
   )
+}
+
+function shortenWarning(warning: string | null | undefined) {
+  if (!warning) return ''
+  if (/no llm key/i.test(warning) || /no key is configured/i.test(warning)) return 'No model key — used the built-in extractor.'
+  return warning
+}
+
+function truncate(text: string, length = 72) {
+  const trimmed = text.replace(/\s+/g, ' ').trim()
+  return trimmed.length <= length ? trimmed : trimmed.slice(0, length).trimEnd() + '…'
+}
+
+
+function uniqueMissing(items: string[]) {
+  const labels: string[] = []
+  const seen = new Set<string>()
+  for (const raw of items) {
+    const text = raw.replace(/^(preferred|nice to have):\s*/i, '').trim()
+    const key = text.toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    labels.push(text)
+  }
+  return labels
 }
 
 function FitPanel({
@@ -169,45 +195,58 @@ function FitPanel({
   if (!application?.fit_score && !analysis) {
     return (
       <section className="fit-panel">
-        <h2>Fit score</h2>
-        <p className="intro">Paste a job description and choose Score fit. The model (or a labelled heuristic if no key is set) extracts requirements. Deterministic code then scores them against your profile facts and only keeps verbatim quotes.</p>
+        <h2>Fit</h2>
+        <p className="muted">Paste a job description, then Score.</p>
       </section>
     )
   }
   const score = analysis?.score ?? application?.fit_score
-  const label = analysis?.label ?? application?.fit_label
   const mode = analysis?.analysis_mode ?? application?.analysis_mode
   const byId = new Map(requirements.map(item => [item.id, item]))
+  const missing = uniqueMissing(
+    assessments
+      .filter(item => item.status === 'missing')
+      .map(item => (item.requirement || byId.get(item.requirement_id))?.text)
+      .filter((text): text is string => Boolean(text)),
+  )
+  const warning = shortenWarning(analysis?.warning)
+
   return (
     <section className="fit-panel">
-      <h2>Fit score</h2>
-      <div className="score-hero">
-        <strong>{score?.toFixed(1)}</strong>
-        <span className={`fit-chip ${label || ''}`}>{label}</span>
-      </div>
-      <p className="muted">
-        Mode: {mode === 'llm' ? `LLM${analysis?.model ? ` · ${analysis.model}` : ''}` : 'Heuristic fallback'}
-        {analysis?.coverage != null && ` · coverage ${(analysis.coverage * 100).toFixed(0)}%`}
-        {analysis?.similarity != null && ` · similarity ${(analysis.similarity * 100).toFixed(0)}%`}
-        {analysis?.experience != null && ` · experience ${(analysis.experience * 100).toFixed(0)}%`}
-      </p>
-      {analysis?.warning && <div className="notice">{analysis.warning}</div>}
-      <ul className="requirement-list">
-        {assessments.map(item => {
-          const req = item.requirement || byId.get(item.requirement_id)
-          return (
-            <li key={item.id} className={item.status}>
-              <div>
-                <span className={`status-pill ${item.status}`}>{item.status}</span>
-                <span className="kind">{req?.kind === 'nice_to_have' ? 'Nice to have' : 'Must have'}</span>
-              </div>
-              <strong>{req?.text}</strong>
-              {item.evidence_quote ? <blockquote>{item.evidence_quote}</blockquote> : <p className="muted">No verbatim quote in your profile facts.</p>}
-              {item.notes && <p className="muted">{item.notes}</p>}
-            </li>
-          )
-        })}
-      </ul>
+      <h2>Fit: {score != null ? `${Math.round(score)}%` : '—'}</h2>
+      {missing.length > 0 && <p className="fit-missing">Missing: {missing.join(', ')}</p>}
+      {mode === 'fallback' && warning && <p className="muted">{warning}</p>}
+      <table className="fit-table">
+        <thead>
+          <tr>
+            <th>Requirement</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {assessments.map(item => {
+            const req = item.requirement || byId.get(item.requirement_id)
+            const quote = item.evidence_quote?.trim()
+            return (
+              <tr key={item.id}>
+                <td>
+                  <div className="req-text">
+                    {req?.text}
+                    {req?.kind === 'nice_to_have' && <span className="req-kind">nice</span>}
+                  </div>
+                  {quote && (
+                    <details>
+                      <summary>{truncate(quote)}</summary>
+                      {quote}
+                    </details>
+                  )}
+                </td>
+                <td className={`fit-status ${item.status}`}>{item.status}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </section>
   )
 }

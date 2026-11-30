@@ -35,16 +35,15 @@ export function LoginPage() {
   return (
     <div className="auth-screen">
       <form className="auth-card" onSubmit={onSubmit}>
-        <p className="eyebrow">Deezy</p>
-        <h1>Sign in to your job-hunt copilot</h1>
-        <p className="intro">Track applications, score a job description against your resume facts, and keep quotes honest.</p>
+        <h1>Deezy</h1>
+        <h2>Sign in</h2>
         {error && <div className="notice error" role="alert">{error}</div>}
         <label htmlFor="email">Email</label>
         <input id="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
         <label htmlFor="password">Password</label>
         <input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
         <button className="primary" disabled={busy || !email || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <p className="muted">No account yet? <Link to="/register">Create one</Link></p>
+        <p className="muted">No account? <Link to="/register">Create one</Link></p>
       </form>
     </div>
   )

@@ -42,46 +42,56 @@ export function ProfilePage() {
   async function seed() {
     setError('')
     const result = await api.seedFacts()
-    setMessage(`Loaded ${result.inserted} missing resume facts (${result.already_present} already present).`)
+    setMessage(result.inserted ? `Added ${result.inserted} facts.` : 'All resume facts are already loaded.')
     await load()
   }
 
   return (
     <div className="page profile-page">
       <header className="page-head">
-        <div>
-          <p className="eyebrow">Source of truth</p>
-          <h1>Profile facts</h1>
-        </div>
-        <button className="secondary" onClick={seed}>Load resume facts</button>
+        <h1>Profile</h1>
+        <button type="button" className="secondary" onClick={seed}>Load resume facts</button>
       </header>
-      <p className="intro">Fit quotes must come from these facts, verbatim. Only add experience you actually have. The built-in seed is copied from the published resume; it does not invent anything.</p>
       {error && <div className="notice error" role="alert">{error}</div>}
-      {message && <div className="notice">{message}</div>}
+      {message && <p className="muted">{message}</p>}
       <form className="fact-form" onSubmit={add}>
-        <label htmlFor="category">Category</label>
-        <select id="category" value={category} onChange={e => setCategory(e.target.value)}>
-          {CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
-        </select>
-        <label htmlFor="title">Title</label>
-        <input id="title" value={title} onChange={e => setTitle(e.target.value)} required />
-        <label htmlFor="content">Fact (quoted exactly as you want evidence to appear)</label>
-        <textarea id="content" rows={4} value={content} onChange={e => setContent(e.target.value)} required />
-        <button className="primary" disabled={!title.trim() || !content.trim()}>Add fact</button>
+        <div className="form-row">
+          <div>
+            <label htmlFor="category">Category</label>
+            <select id="category" value={category} onChange={e => setCategory(e.target.value)}>
+              {CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="title">Title</label>
+            <input id="title" value={title} onChange={e => setTitle(e.target.value)} required />
+          </div>
+        </div>
+        <label htmlFor="content">Fact</label>
+        <textarea id="content" rows={3} value={content} onChange={e => setContent(e.target.value)} required />
+        <button className="primary" disabled={!title.trim() || !content.trim()}>Add</button>
       </form>
-      <div className="fact-list">
-        {facts.map(fact => (
-          <article key={fact.id}>
-            <header>
-              <span className="kind">{fact.category}</span>
-              <strong>{fact.title}</strong>
-              <button className="text-button" onClick={() => remove(fact.id)}>Remove</button>
-            </header>
-            <p>{fact.content}</p>
-            <p className="muted">{fact.source}</p>
-          </article>
-        ))}
-      </div>
+      <table className="fact-table">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Fact</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {facts.slice().sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) || a.title.localeCompare(b.title)).map(fact => (
+            <tr key={fact.id}>
+              <td className="fact-cat">{fact.category}</td>
+              <td>
+                <strong>{fact.title}</strong>
+                <div>{fact.content}</div>
+              </td>
+              <td><button type="button" className="text-button" onClick={() => remove(fact.id)}>Remove</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

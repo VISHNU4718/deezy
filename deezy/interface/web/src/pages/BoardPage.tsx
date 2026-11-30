@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Plus } from 'lucide-react'
 import { api, Application } from '../api'
 
 export const STATUSES: { id: Application['status']; label: string }[] = [
@@ -11,6 +10,8 @@ export const STATUSES: { id: Application['status']; label: string }[] = [
   { id: 'rejected', label: 'Rejected' },
 ]
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
 export function deadlineBadge(deadline: string | null) {
   if (!deadline) return null
   const day = deadline.slice(0, 10)
@@ -18,9 +19,10 @@ export function deadlineBadge(deadline: string | null) {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const days = Math.round((due.getTime() - today.getTime()) / 86400000)
-  const label = days < 0 ? `${Math.abs(days)}d overdue` : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due in ${days}d`
+  const dateLabel = `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`
+  const label = days < 0 ? `${Math.abs(days)}d overdue` : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : dateLabel
   const tone = days < 0 ? 'overdue' : days <= 7 ? 'soon' : 'later'
-  return { label: `${label} · ${day.slice(5)}`, tone }
+  return { label, tone }
 }
 
 export function BoardPage() {
@@ -55,14 +57,11 @@ export function BoardPage() {
   return (
     <div className="page board-page">
       <header className="page-head">
-        <div>
-          <p className="eyebrow">Applications</p>
-          <h1>Board</h1>
-        </div>
-        <Link className="primary" to="/applications/new"><Plus size={16}/>Add application</Link>
+        <h1>Applications</h1>
+        <Link className="primary" to="/applications/new">Add</Link>
       </header>
       {error && <div className="notice error" role="alert">{error}</div>}
-      {loading ? <p className="muted">Loading applications…</p> : (
+      {loading ? <p className="muted">Loading…</p> : (
         <div className="kanban">
           {STATUSES.map(column => {
             const cards = items.filter(item => item.status === column.id)
@@ -80,7 +79,6 @@ export function BoardPage() {
                   <h2>{column.label}</h2>
                   <span>{cards.length}</span>
                 </header>
-                {cards.length === 0 && <p className="empty-column">Drop a card here</p>}
                 {cards.map(card => {
                   const badge = deadlineBadge(card.deadline)
                   return (
@@ -92,12 +90,11 @@ export function BoardPage() {
                       onClick={() => navigate(`/applications/${card.id}`)}
                     >
                       <strong>{card.company}</strong>
-                      <span>{card.role}</span>
-                      {card.location && <span className="muted">{card.location}</span>}
+                      <span className="card-role">{card.role}</span>
                       <div className="card-meta">
-                        {badge && <span className={`deadline-badge ${badge.tone}`}>{badge.label}</span>}
+                        {badge && <span className={`deadline ${badge.tone}`}>{badge.label}</span>}
                         {card.fit_score != null && (
-                          <span className={`fit-chip ${card.fit_label || ''}`}>{card.fit_score.toFixed(0)} · {card.fit_label}</span>
+                          <span className={`fit ${card.fit_label || ''}`}>Fit: {Math.round(card.fit_score)}%</span>
                         )}
                       </div>
                     </article>

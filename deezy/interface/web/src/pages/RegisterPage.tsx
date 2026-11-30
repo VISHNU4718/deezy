@@ -32,15 +32,14 @@ export function RegisterPage() {
   return (
     <div className="auth-screen">
       <form className="auth-card" onSubmit={onSubmit}>
-        <p className="eyebrow">Deezy</p>
-        <h1>Create an account</h1>
-        <p className="intro">A new account is seeded with Vishnu&apos;s published resume facts so fit scores can quote real evidence. You can edit or delete those facts anytime.</p>
+        <h1>Deezy</h1>
+        <h2>Create account</h2>
         {error && <div className="notice error" role="alert">{error}</div>}
         <label htmlFor="name">Name</label>
         <input id="name" value={name} onChange={e => setName(e.target.value)} autoComplete="name" />
         <label htmlFor="email">Email</label>
         <input id="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
-        <label htmlFor="password">Password (at least 8 characters)</label>
+        <label htmlFor="password">Password</label>
         <input id="password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} minLength={8} required />
         <button className="primary" disabled={busy || !email || password.length < 8}>{busy ? 'Creating…' : 'Create account'}</button>
         <p className="muted">Already have an account? <Link to="/login">Sign in</Link></p>
